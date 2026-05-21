@@ -10,20 +10,45 @@ namespace AspNetCoreWebAPI8.Controllers
     public class MoviesController : ControllerBase
     {
         private readonly MovieContext _movieContext;
-        public MoviesController(MovieContext movieContext)
+        private readonly ILogger<MoviesController> _logger;
+
+        public MoviesController(MovieContext movieContext, ILogger<MoviesController> logger)
         {
             _movieContext = movieContext;
+            _logger = logger;
         }
 
         // Get : api/Movies
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Movie>>> GetMovies()
         {
+            _logger.LogInformation("Fetching all movies");
             if (_movieContext.Movies == null)
             {
                 return NotFound();
             }
             return await _movieContext.Movies.ToListAsync();
+        }
+
+        // Get : api/Movies/search?title=Inception&genre=Sci-Fi
+        [HttpGet("search")]
+        public async Task<ActionResult<IEnumerable<Movie>>> SearchMovies([FromQuery] string? title, [FromQuery] string? genre)
+        {
+            if (_movieContext.Movies == null)
+            {
+                return NotFound();
+            }
+
+            var query = _movieContext.Movies.AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(title))
+                query = query.Where(m => m.Title != null && m.Title.Contains(title));
+
+            if (!string.IsNullOrWhiteSpace(genre))
+                query = query.Where(m => m.Genre != null && m.Genre.Equals(genre));
+
+            _logger.LogInformation("Searching movies with title={Title}, genre={Genre}", title, genre);
+            return await query.ToListAsync();
         }
 
         // Get : api/Movies/2
@@ -52,7 +77,7 @@ namespace AspNetCoreWebAPI8.Controllers
         }
 
         // Put : api/Movies/2
-        [HttpPut]
+        [HttpPut("{id}")]
         public async Task<ActionResult<Movie>> PutMovie(int id, Movie movie)
         {
             if (id != movie.Id)
@@ -85,12 +110,13 @@ namespace AspNetCoreWebAPI8.Controllers
             {
                 return NotFound();
             }
-            var movie= await _movieContext.Movies.FindAsync(id);
+            var movie = await _movieContext.Movies.FindAsync(id);
             if (movie is null)
             {
                 return NotFound();
             }
-          _movieContext.Movies.Remove(movie);
+            _logger.LogInformation("Deleting movie with id={Id}", id);
+            _movieContext.Movies.Remove(movie);
             await _movieContext.SaveChangesAsync();
             return NoContent();
         }
